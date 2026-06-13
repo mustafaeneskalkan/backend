@@ -2,7 +2,7 @@ import type { Request, Response, NextFunction } from 'express';
 import crypto from 'crypto';
 import { CSRF_COOKIE_NAME, getCsrfCookieOptions } from '../utils/cookies.js';
 
-const CSRF_HEADER_NAME = 'x-xsrf-token';
+const CSRF_HEADER_NAME = process.env.CSRF_HEADER_NAME || 'x-xsrf-token';
 
 function base64Url(bytes: Buffer): string {
   return bytes
