@@ -56,7 +56,7 @@ const UserSchema = new Schema<IUser>(
     },
     password: { type: String, required: true },
     name: { type: String },
-    role: { type: String, default: "Student" },
+    role: { type: String, default: "User" },
     accessIds: { type: [String], default: [] },
     emailVerification: {
       emailVerified: { type: Boolean, default: false },
