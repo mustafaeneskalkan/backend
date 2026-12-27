@@ -1,8 +1,8 @@
-import crypto from 'crypto';
 import type { Request, Response } from 'express';
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import { loadEnv } from '../utils/env.js';
 import logger from '../utils/logger.js';
+import { getKnownLoginDevice, hashLoginIdentifier } from '../utils/login-device.js';
 
 loadEnv();
 
@@ -17,18 +17,25 @@ function clientIp(req: Request): string {
   return ipKeyGenerator(req.ip ?? 'unknown');
 }
 
-/** Normalized the way the User model does it, so spacing or case can't earn extra attempts. */
-function accountKey(req: Request): string {
-  const identifier = String(req.body?.usernameOrEmail ?? '').trim().toLowerCase();
-  const hash = crypto.createHash('sha256').update(identifier).digest('hex');
-  return `${clientIp(req)}|${hash}`;
+function account(req: Request): string {
+  return hashLoginIdentifier(req.body?.usernameOrEmail);
 }
 
-function createLimiter(scope: string, limit: number, keyGenerator: (req: Request) => string) {
+function isKnownDevice(req: Request): boolean {
+  return getKnownLoginDevice(req) !== undefined;
+}
+
+function createLimiter(
+  scope: string,
+  limit: number,
+  keyGenerator: (req: Request) => string,
+  skip: (req: Request) => boolean = isKnownDevice,
+) {
   return rateLimit({
     windowMs,
     limit,
     keyGenerator,
+    skip,
     standardHeaders: false,
     legacyHeaders: false,
     // Only rejected credentials (401) use up attempts.
@@ -49,12 +56,26 @@ function createLimiter(scope: string, limit: number, keyGenerator: (req: Request
   });
 }
 
+const maxPerAccountAndIp = positiveInt('LOGIN_RATE_LIMIT_MAX', 10);
+
 /**
- * Limits failed logins per client address, and more tightly per account and address.
+ * Limits failed logins per address, per account and address, and per account from
+ * anywhere. The last one holds even when a client can fake its address.
+ *
+ * A browser that has logged in to the account before is counted on its own instead, so
+ * a stranger who uses up the account's attempts can't lock its owner out there.
+ *
  * User and admin login share these counters, because both check the same passwords.
  * Counts are kept in memory, so each server process has its own.
  */
 export const loginRateLimit = [
+  createLimiter(
+    'device',
+    maxPerAccountAndIp,
+    (req) => getKnownLoginDevice(req) ?? '',
+    (req) => !isKnownDevice(req),
+  ),
   createLimiter('ip', positiveInt('LOGIN_RATE_LIMIT_IP_MAX', 100), clientIp),
-  createLimiter('account', positiveInt('LOGIN_RATE_LIMIT_MAX', 10), accountKey),
+  createLimiter('account-ip', maxPerAccountAndIp, (req) => `${clientIp(req)}|${account(req)}`),
+  createLimiter('account', positiveInt('LOGIN_RATE_LIMIT_ACCOUNT_MAX', 50), account),
 ];

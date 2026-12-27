@@ -32,11 +32,14 @@ async function setup(env: Record<string, string> = {}) {
   }));
 
   const { createApp } = await import('../../src/app.js');
-  const agent = request.agent(createApp());
+  const app = createApp();
+  const agent = request.agent(app);
   const { body } = await agent.get('/csrf-token');
 
-  return (path: string, payload: object, ip?: string) => {
-    const req = agent.post(path).set('x-xsrf-token', body.csrfToken);
+  // With `cookie`, the request carries only that cookie instead of the ones collected so far.
+  return (path: string, payload: object, ip?: string, cookie?: string) => {
+    const req = (cookie === undefined ? agent : request(app)).post(path).set('x-xsrf-token', body.csrfToken);
+    if (cookie !== undefined) req.set('Cookie', `XSRF-TOKEN=${body.csrfToken}; ${cookie}`);
     if (ip) req.set('x-forwarded-for', ip);
     return req.send(payload);
   };
@@ -101,6 +104,31 @@ describe('login security', () => {
       expect((await post('/api/users/login', { usernameOrEmail: 'alice', password: PASSWORD })).status).toBe(200);
       expect((await post('/api/users/login', { usernameOrEmail: 'alice' })).status).toBe(400);
     }
+  });
+
+  it('limits an account even when every attempt claims a new address, but not its own known device', async () => {
+    const post = await setup({ LOGIN_RATE_LIMIT_ACCOUNT_MAX: '3', LOGIN_RATE_LIMIT_MAX: '2', TRUST_PROXY: '1' });
+    const attempt = (usernameOrEmail: string, password: string, ip: string, cookie = '') =>
+      post('/api/users/login', { usernameOrEmail, password }, ip, cookie);
+    const deviceCookie = (res: any) =>
+      (res.headers['set-cookie'] as string[]).find((c) => c.startsWith('loginDevice='))!.split(';')[0]!;
+
+    const alice = deviceCookie(await attempt('alice', PASSWORD, '203.0.113.1'));
+    const bob = deviceCookie(await attempt('bob', PASSWORD, '203.0.113.2'));
+
+    for (let i = 10; i < 13; i++) {
+      expect((await attempt('alice', 'wrong', `203.0.113.${i}`)).status).toBe(401);
+    }
+    expect((await attempt('alice', PASSWORD, '203.0.113.20')).status).toBe(429);
+    // A device cookie only helps the account it was issued for, and can't be forged.
+    expect((await attempt('alice', PASSWORD, '203.0.113.21', bob)).status).toBe(429);
+    expect((await attempt('alice', PASSWORD, '203.0.113.22', `${alice}x`)).status).toBe(429);
+
+    // The owner's device still works, by username or email, with a limit of its own.
+    expect((await attempt('alice', PASSWORD, '203.0.113.23', alice)).status).toBe(200);
+    expect((await attempt('Alice@example.com', 'wrong', '203.0.113.24', alice)).status).toBe(401);
+    expect((await attempt('alice', 'wrong', '203.0.113.25', alice)).status).toBe(401);
+    expect((await attempt('alice', PASSWORD, '203.0.113.26', alice)).status).toBe(429);
   });
 
   it('limits failures per address across accounts, and TRUST_PROXY tells clients apart', async () => {
