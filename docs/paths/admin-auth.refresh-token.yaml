@@ -1,0 +1,35 @@
+post:
+  tags: [AdminAuth]
+  summary: Refresh admin access token
+  description: |
+    Rotates the refresh token of an admin session (cookies are updated).
+    The account must still be a verified Admin, and the `CMS_ORIGIN` restriction of admin login applies.
+  parameters:
+    - $ref: ../openapi.yaml#/components/parameters/XRequestId
+  security:
+    - RefreshTokenCookie: []
+      SessionIdCookie: []
+      CsrfCookie: []
+      CsrfHeader: []
+  responses:
+    '200':
+      description: OK
+      headers:
+        x-request-id:
+          $ref: ../openapi.yaml#/components/headers/XRequestId
+      content:
+        application/json:
+          schema:
+            $ref: ../openapi.yaml#/components/schemas/RefreshTokenResponse
+    '401':
+      description: Unauthorized
+      content:
+        application/json:
+          schema:
+            $ref: ../openapi.yaml#/components/schemas/ErrorResponse
+    '403':
+      description: Forbidden
+      content:
+        application/json:
+          schema:
+            $ref: ../openapi.yaml#/components/schemas/ErrorResponse

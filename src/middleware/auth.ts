@@ -8,6 +8,15 @@ import { hashRefreshToken, safeEqualHex } from '../utils/token-hash.js';
 import { ACCESS_TOKEN_COOKIE_NAME, REFRESH_TOKEN_COOKIE_NAME, SESSION_ID_COOKIE_NAME } from '../utils/cookies.js';
 
 /**
+ * JWT `iat` is in whole seconds, so compare whole seconds. Comparing against milliseconds
+ * rejects tokens issued just after the change, such as the one issued at registration.
+ * Sessions from before a password change are also deleted when the new password is saved.
+ */
+function issuedBeforePasswordChange(iat: number, passwordChangedAt: Date | undefined): boolean {
+  return !!passwordChangedAt && iat < Math.floor(passwordChangedAt.getTime() / 1000);
+}
+
+/**
  * Middleware to authenticate JWT tokens and validate sessions
  */
 export const authenticateToken = async (
@@ -102,7 +111,7 @@ export const authenticateToken = async (
     });
 
     // Check if password was changed after token was issued
-    if (user.passwordChangedAt && new Date(payload.iat * 1000) < user.passwordChangedAt) {
+    if (user.passwordChangedAt && issuedBeforePasswordChange(payload.iat, user.passwordChangedAt)) {
       logger.warn('[AUTH] Password changed after token issued', { 
         requestId, 
         userId: user._id,
@@ -164,20 +173,7 @@ export const authenticateToken = async (
   } catch (error) {
     const duration = Date.now() - startTime;
     
-    if (error instanceof jwt.JsonWebTokenError) {
-      logger.warn('[AUTH] Invalid JWT token', { 
-        requestId, 
-        error: error.message,
-        duration: `${duration}ms`,
-        path: req.path
-      });
-      res.status(401).json({ 
-        error: 'Invalid token',
-        code: 'TOKEN_INVALID'
-      });
-      return;
-    }
-    
+    // TokenExpiredError extends JsonWebTokenError, so it has to be checked first
     if (error instanceof jwt.TokenExpiredError) {
       logger.warn('[AUTH] JWT token expired', { 
         requestId, 
@@ -188,6 +184,20 @@ export const authenticateToken = async (
       res.status(401).json({ 
         error: 'Token expired',
         code: 'TOKEN_EXPIRED'
+      });
+      return;
+    }
+
+    if (error instanceof jwt.JsonWebTokenError) {
+      logger.warn('[AUTH] Invalid JWT token', { 
+        requestId, 
+        error: error.message,
+        duration: `${duration}ms`,
+        path: req.path
+      });
+      res.status(401).json({ 
+        error: 'Invalid token',
+        code: 'TOKEN_INVALID'
       });
       return;
     }
@@ -316,7 +326,7 @@ export const authenticateRefreshToken = async (
     }
 
     // Check if password was changed after token was issued
-    if (user.passwordChangedAt && new Date(payload.iat * 1000) < user.passwordChangedAt) {
+    if (user.passwordChangedAt && issuedBeforePasswordChange(payload.iat, user.passwordChangedAt)) {
       logger.warn('[REFRESH] Password changed after refresh token issued', {
         requestId,
         userId: user._id,
@@ -353,19 +363,7 @@ export const authenticateRefreshToken = async (
   } catch (error) {
     const duration = Date.now() - startTime;
     
-    if (error instanceof jwt.JsonWebTokenError) {
-      logger.warn('[REFRESH] Invalid refresh token', { 
-        requestId, 
-        error: error.message,
-        duration: `${duration}ms`
-      });
-      res.status(401).json({ 
-        error: 'Invalid refresh token',
-        code: 'REFRESH_TOKEN_INVALID'
-      });
-      return;
-    }
-    
+    // TokenExpiredError extends JsonWebTokenError, so it has to be checked first
     if (error instanceof jwt.TokenExpiredError) {
       logger.warn('[REFRESH] Refresh token expired', { 
         requestId, 
@@ -375,6 +373,19 @@ export const authenticateRefreshToken = async (
       res.status(401).json({ 
         error: 'Refresh token expired',
         code: 'REFRESH_TOKEN_EXPIRED'
+      });
+      return;
+    }
+
+    if (error instanceof jwt.JsonWebTokenError) {
+      logger.warn('[REFRESH] Invalid refresh token', { 
+        requestId, 
+        error: error.message,
+        duration: `${duration}ms`
+      });
+      res.status(401).json({ 
+        error: 'Invalid refresh token',
+        code: 'REFRESH_TOKEN_INVALID'
       });
       return;
     }
@@ -525,7 +536,7 @@ export const optionalAuth = async (
         expiresAt: { $gt: new Date() }
       });
 
-      if (session && (!user.passwordChangedAt || new Date(payload.iat * 1000) >= user.passwordChangedAt)) {
+      if (session && !issuedBeforePasswordChange(payload.iat, user.passwordChangedAt)) {
         req.user = user;
         req.sessionId = payload.sessionId;
         logger.debug('[OPTIONAL_AUTH] User authenticated successfully', {
@@ -539,7 +550,7 @@ export const optionalAuth = async (
           requestId,
           userId: user._id,
           sessionFound: !!session,
-          passwordChanged: user.passwordChangedAt ? new Date(payload.iat * 1000) < user.passwordChangedAt : false
+          passwordChanged: issuedBeforePasswordChange(payload.iat, user.passwordChangedAt)
         });
       }
     } else {

@@ -26,6 +26,8 @@ Auth cookies are issued on login/register and then sent automatically:
 - `refreshToken` (path `/api/users`) – used for token refresh rotation
 - `sessionId` (path `/api/users`) – session identifier
 
+After an admin login, `refreshToken` and `sessionId` use the path in `ADMIN_COOKIE_PATH` instead. The default, `/api/backend/api/admin/auth`, fits a CMS that proxies `/api/backend/*` to this server. Set it to `/api/admin/auth` if the browser calls this server directly.
+
 ## Refresh token storage
 
 Refresh tokens are stored **hashed at rest** (HMAC). Deployments that switch from plaintext refresh tokens to hash-only validation will require users to re-login to obtain new refresh tokens.
@@ -351,6 +353,11 @@ Admin auth is also cookie-based.
 Login as an admin user.
 
 If `CMS_ORIGIN` is set, requests must originate from that origin (otherwise you’ll get `CMS_ORIGIN_BLOCKED`).
+
+#### POST `/api/admin/auth/refresh-token`
+Refresh the access token of an admin session. Works like `/api/users/refresh-token`, with the cookies set by the admin login.
+
+The same `CMS_ORIGIN` check applies, and the account must still be a verified `Admin`.
 
 #### GET `/api/admin/sessions/stats`
 Get session statistics.
