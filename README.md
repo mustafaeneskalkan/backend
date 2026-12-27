@@ -141,6 +141,14 @@ backend/
   # MAX_ACTIVE_SESSIONS_PER_USER=5
   # SESSION_ACTIVITY_THROTTLE_SECONDS=300
 
+  # Optional: failed logins allowed per account + IP, and per IP, in each window
+  # LOGIN_RATE_LIMIT_WINDOW_MINUTES=15
+  # LOGIN_RATE_LIMIT_MAX=10
+  # LOGIN_RATE_LIMIT_IP_MAX=100
+
+  # Number of reverse proxies in front of the API, or their addresses
+  # TRUST_PROXY=1
+
   # Email (SMTP)
   SMTP_HOST=smtp.example.com
   SMTP_PORT=587
@@ -363,7 +371,10 @@ Sessions are stored in a dedicated collection:
 ### Request Security
 - **CSRF Protection**: Token-based CSRF protection for state-changing operations
 - **CORS Configuration**: Configurable origins with credentials support
-- **Rate Limiting**: Consider implementing for production use
+- **Login Rate Limiting**: After 10 failed logins for one account from one IP address, or 100 from one IP address, within 15 minutes, login returns `429` with code `TOO_MANY_ATTEMPTS`, a `retryAfter` value in seconds and a `Retry-After` header. User and admin login share the count, and successful logins don't use it up
+  - Behind a reverse proxy, set `TRUST_PROXY`, otherwise all clients share the proxy's IP address and its limit
+  - Counts are kept in memory, so they reset on restart and each server process has its own. With several instances, give `src/middleware/login-rate-limit.ts` a shared [`express-rate-limit` store](https://express-rate-limit.mintlify.app/reference/stores)
+- **Input Types**: Body fields that must be text are rejected with `400` and code `INVALID_FIELD_TYPE` when they are anything else. Add `requireStrings(...)` to new routes that read text from the body
 
 ### Data Protection
 - **Sensitive Data Exclusion**: Passwords and tokens never logged
