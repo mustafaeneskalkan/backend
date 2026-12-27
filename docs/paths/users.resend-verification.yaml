@@ -1,6 +1,9 @@
 post:
   tags: [Users]
   summary: Resend verification email
+  description: |
+    Sends a new verification email if the account exists and is not verified yet.
+    For anti-enumeration, the answer is the same in every case, also when the email can't be sent.
   parameters:
     - $ref: ../openapi.yaml#/components/parameters/XRequestId
   security:
@@ -24,12 +27,6 @@ post:
             $ref: ../openapi.yaml#/components/schemas/MessageResponse
     '400':
       description: Bad Request
-      content:
-        application/json:
-          schema:
-            $ref: ../openapi.yaml#/components/schemas/ErrorResponse
-    '404':
-      description: Not Found
       content:
         application/json:
           schema:

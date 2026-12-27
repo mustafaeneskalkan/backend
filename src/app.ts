@@ -6,6 +6,7 @@ import cookieParser from "cookie-parser";
 import initRouter from "./routes/init.js";
 import { requestIdMiddleware } from "./middleware/request-id.js";
 import { issueCsrfToken } from "./middleware/csrf.js";
+import { errorHandler } from "./middleware/error-handler.js";
 
 export function createApp(): express.Express {
   const app = express();
@@ -55,19 +56,7 @@ export function createApp(): express.Express {
   );
 
   // Global error handler
-  app.use(
-    (
-      err: any,
-      req: express.Request,
-      res: express.Response,
-      next: express.NextFunction,
-    ) => {
-      console.error(err);
-      res
-        .status(err?.status || 500)
-        .json({ error: err?.message || "Internal Server Error" });
-    },
-  );
+  app.use(errorHandler);
 
   return app;
 }

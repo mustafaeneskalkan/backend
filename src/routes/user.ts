@@ -18,8 +18,10 @@ router.post('/verify-email', requireStrings('token'), UserController.verifyEmail
 router.post('/verify-email-change', requireStrings('token'), UserController.verifyEmailChange.bind(UserController));
 router.post('/resend-verification', requireStrings('email'), UserController.resendVerification.bind(UserController));
 
+// No authentication: logout has to clear the cookies of an expired or revoked session too
+router.post('/logout', UserController.logout.bind(UserController));
+
 // Protected routes (authentication required)
-router.post('/logout', authenticateToken, UserController.logout.bind(UserController));
 router.post('/logout-all', authenticateToken, UserController.logoutAll.bind(UserController));
 router.get('/session', authenticateToken, UserController.getSession.bind(UserController));
 router.get('/sessions', authenticateToken, UserController.getSessions.bind(UserController));

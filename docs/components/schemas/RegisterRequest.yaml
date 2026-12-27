@@ -7,9 +7,13 @@ properties:
   username:
     type: string
     minLength: 3
+    pattern: '^[a-zA-Z0-9_]+$'
+    description: Letters, numbers and underscores only.
   email:
     type: string
     format: email
   password:
     type: string
     minLength: 8
+    pattern: '(?=.*[a-z])(?=.*[A-Z])(?=.*\d)'
+    description: At least one lowercase letter, one uppercase letter and one number.

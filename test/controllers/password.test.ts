@@ -125,7 +125,9 @@ describe('password reset and change', () => {
     const user = await createUser();
     const post = await createClient(app, user);
 
-    await post('/api/users/change-password', { currentPassword: 'Wrong1234', newPassword: NEW_PASSWORD }).expect(401);
+    const wrong = await post('/api/users/change-password', { currentPassword: 'Wrong1234', newPassword: NEW_PASSWORD });
+    expect(wrong.status).toBe(400);
+    expect(wrong.body.code).toBe('INVALID_CURRENT_PASSWORD');
     await post('/api/users/change-password', { currentPassword: PASSWORD, newPassword: 'weak' }).expect(400);
 
     expect(await passwordIs(user, PASSWORD)).toBe(true);
