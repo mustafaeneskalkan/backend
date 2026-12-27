@@ -94,6 +94,17 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Too many requests for one email address or IP address (code `TOO_MANY_ATTEMPTS`)
+          headers:
+            Retry-After:
+              description: Seconds until the request is allowed again
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/users/login:
     post:
       tags:
@@ -286,6 +297,17 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Too many requests for one email address or IP address (code `TOO_MANY_ATTEMPTS`)
+          headers:
+            Retry-After:
+              description: Seconds until the request is allowed again
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/users/request-password-change:
     post:
       tags:
@@ -317,6 +339,17 @@ paths:
                 $ref: '#/components/schemas/MessageResponse'
         '400':
           description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Too many requests for one email address or IP address (code `TOO_MANY_ATTEMPTS`)
+          headers:
+            Retry-After:
+              description: Seconds until the request is allowed again
+              schema:
+                type: integer
           content:
             application/json:
               schema:
@@ -533,6 +566,17 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Too many requests for one account or email address (code `TOO_MANY_ATTEMPTS`)
+          headers:
+            Retry-After:
+              description: Seconds until the request is allowed again
+              schema:
+                type: integer
           content:
             application/json:
               schema:

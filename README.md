@@ -152,6 +152,12 @@ backend/
   # LOGIN_RATE_LIMIT_IP_MAX=100
   # LOGIN_RATE_LIMIT_ACCOUNT_MAX=50
 
+  # Optional: requests that send email, allowed in each window: per email address, and
+  # per IP. Links in emails work for 2 hours, so keep the window shorter than that.
+  # EMAIL_RATE_LIMIT_WINDOW_MINUTES=60
+  # EMAIL_RATE_LIMIT_MAX=5
+  # EMAIL_RATE_LIMIT_IP_MAX=100
+
   # Only when all traffic comes through proxies you control (see "Client IP addresses")
   # TRUST_PROXY=1
 
@@ -397,12 +403,17 @@ Sessions are stored in a dedicated collection:
 - **Login Rate Limiting**: Login returns `429` with code `TOO_MANY_ATTEMPTS`, a `retryAfter` value in seconds and a `Retry-After` header after too many failed logins within 15 minutes: 10 for one account from one IP address, 100 from one IP address, or 50 for one account from anywhere. User and admin login share the count, and successful logins don't use it up
   - A browser that has logged in to the account before holds a signed `loginDevice` cookie and gets its own 10 attempts, so failed logins made elsewhere can't lock the owner out there. While an account is over its limit, new devices have to wait
   - Counts are kept in memory, so they reset on restart and each server process has its own. With several instances, give `src/middleware/login-rate-limit.ts` a shared [`express-rate-limit` store](https://express-rate-limit.mintlify.app/reference/stores)
+- **Email Rate Limiting**: `/register`, `/resend-verification`, `/request-password-change` and `/change-email` give the same `429` answer after 5 requests for one email address within an hour. The first three also allow 100 from one IP address, and `/change-email` allows 5 from one account. Each route has its own count, and rejected requests don't use it up
+  - `/resend-verification` and `/request-password-change` count requests for unknown accounts too, so the `429` does not reveal whether an account exists
+  - Registration and email change count `me+tag@example.com` as `me@example.com`, and ignore dots in Gmail addresses
+  - When all visitors share one IP address (see below), the 100 is a total for the whole site. Set `TRUST_PROXY` if you can, or raise `EMAIL_RATE_LIMIT_IP_MAX`
+  - These counts are kept in memory too, in `src/middleware/email-rate-limit.ts`
 - **Account Privacy**: Login gives the same answer for an unknown account and a wrong password (`401`, code `INVALID_CREDENTIALS`). `/resend-verification` and `/request-password-change` answer `200` for every well-formed email, so a mail failure only shows in the logs. Registration and email change still say when a username or email is taken
 - **Server Errors**: Unexpected errors return `500` with `Internal Server Error` and code `INTERNAL_ERROR`. The cause is only logged, under the response's `x-request-id`
 - **Input Types**: Body fields that must be text are rejected with `400` and code `INVALID_FIELD_TYPE` when they are anything else. Add `requireStrings(...)` to new routes that read text from the body
 
 ### Client IP addresses
-Login limits and session records use the client's IP address. By default that is the address that connected to the API, so behind a proxy, or a frontend server that forwards requests, all clients share one address.
+Login and email limits and session records use the client's IP address. By default that is the address that connected to the API, so behind a proxy, or a frontend server that forwards requests, all clients share one address.
 
 `TRUST_PROXY` makes the API read the address from the `X-Forwarded-For` header instead. A client can send that header itself, so set `TRUST_PROXY` only when both of these are true:
 
