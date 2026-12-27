@@ -46,9 +46,27 @@ export function getAuthCookieOptions(maxAgeMs: number, path = '/'): CookieOption
   };
 }
 
+export const USER_COOKIE_PATH = '/api/users';
+
+// Used by earlier versions. Only cleared, never set.
+const LEGACY_ADMIN_COOKIE_PATH = '/api/backend/api/admin/auth/login';
+
+/**
+ * Path of the admin refresh and session cookies, as the browser sees it.
+ * Set ADMIN_COOKIE_PATH if a proxy serves this API under another prefix,
+ * e.g. /api/backend/api/admin/auth for a proxy at /api/backend.
+ */
+export function getAdminCookiePath(): string {
+  return process.env.ADMIN_COOKIE_PATH?.trim() || '/api/admin/auth';
+}
+
 export function clearAuthCookies(res: Response): void {
-  // Must match cookie paths used when setting cookies
-  res.clearCookie(ACCESS_TOKEN_COOKIE_NAME, { path: '/' });
-  res.clearCookie(REFRESH_TOKEN_COOKIE_NAME, { path: '/api/users' });
-  res.clearCookie(SESSION_ID_COOKIE_NAME, { path: '/api/users' });
+  // Browsers only drop a cookie when name, domain and path match the ones it was set with
+  const { maxAge: _maxAge, ...options } = getAuthCookieOptions(0);
+
+  res.clearCookie(ACCESS_TOKEN_COOKIE_NAME, options);
+  for (const path of new Set([USER_COOKIE_PATH, getAdminCookiePath(), LEGACY_ADMIN_COOKIE_PATH])) {
+    res.clearCookie(REFRESH_TOKEN_COOKIE_NAME, { ...options, path });
+    res.clearCookie(SESSION_ID_COOKIE_NAME, { ...options, path });
+  }
 }

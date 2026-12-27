@@ -55,6 +55,8 @@ paths:
 
   /api/admin/auth/login:
     $ref: ./paths/admin-auth.login.yaml
+  /api/admin/auth/refresh-token:
+    $ref: ./paths/admin-auth.refresh-token.yaml
   /api/admin/sessions/stats:
     $ref: ./paths/admin-sessions.stats.yaml
   /api/admin/sessions/cleanup:

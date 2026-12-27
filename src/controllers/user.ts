@@ -10,6 +10,8 @@ import {
   ACCESS_TOKEN_COOKIE_NAME,
   REFRESH_TOKEN_COOKIE_NAME,
   SESSION_ID_COOKIE_NAME,
+  USER_COOKIE_PATH,
+  getAdminCookiePath,
   getAuthCookieOptions,
   clearAuthCookies,
 } from "../utils/cookies.js";
@@ -130,12 +132,12 @@ export class UserController {
     res.cookie(
       REFRESH_TOKEN_COOKIE_NAME,
       refreshToken,
-      getAuthCookieOptions(7 * 24 * 60 * 60 * 1000, "/api/users")
+      getAuthCookieOptions(7 * 24 * 60 * 60 * 1000, USER_COOKIE_PATH)
     );
     res.cookie(
       SESSION_ID_COOKIE_NAME,
       sessionId,
-      getAuthCookieOptions(7 * 24 * 60 * 60 * 1000, "/api/users")
+      getAuthCookieOptions(7 * 24 * 60 * 60 * 1000, USER_COOKIE_PATH)
     );
 
     return { sessionId, expiresIn: 900 };
@@ -223,12 +225,12 @@ export class UserController {
     res.cookie(
       REFRESH_TOKEN_COOKIE_NAME,
       refreshToken,
-      getAuthCookieOptions(7 * 24 * 60 * 60 * 1000, "/api/backend/api/admin/auth/login")
+      getAuthCookieOptions(7 * 24 * 60 * 60 * 1000, getAdminCookiePath())
     );
     res.cookie(
       SESSION_ID_COOKIE_NAME,
       sessionId,
-      getAuthCookieOptions(7 * 24 * 60 * 60 * 1000, "/api/backend/api/admin/auth/login")
+      getAuthCookieOptions(7 * 24 * 60 * 60 * 1000, getAdminCookiePath())
     );
 
     return { sessionId, expiresIn: 900 };
@@ -1188,11 +1190,13 @@ Verifying your email ensures you can receive important account notifications and
    * @param req Request
    * @param res Response
    * @param next NextFunction
+   * @param cookiePath Path the refresh cookie was set with
    */
   async refreshToken(
     req: Request,
     res: Response,
-    next: NextFunction
+    next: NextFunction,
+    cookiePath = USER_COOKIE_PATH
   ): Promise<void> {
     try {
       const refreshToken = (req as any).cookies?.[REFRESH_TOKEN_COOKIE_NAME] as string | undefined;
@@ -1253,7 +1257,7 @@ Verifying your email ensures you can receive important account notifications and
       res.cookie(
         REFRESH_TOKEN_COOKIE_NAME,
         newRefreshToken,
-        getAuthCookieOptions(7 * 24 * 60 * 60 * 1000, "/api/users")
+        getAuthCookieOptions(7 * 24 * 60 * 60 * 1000, cookiePath)
       );
 
       res.status(200).json({
@@ -1266,6 +1270,13 @@ Verifying your email ensures you can receive important account notifications and
     } catch (error) {
       next(error);
     }
+  }
+
+  /**
+   * Refresh an admin session. Same as refreshToken, for the cookies set by loginAdmin.
+   */
+  async refreshAdminToken(req: Request, res: Response, next: NextFunction): Promise<void> {
+    await this.refreshToken(req, res, next, getAdminCookiePath());
   }
 
   /**
