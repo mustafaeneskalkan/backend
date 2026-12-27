@@ -287,7 +287,7 @@ Verify email address with token.
 ```
 
 #### POST `/api/users/resend-verification`
-Resend email verification. The answer is the same whether or not the account exists, is already verified, or the email could be sent.
+Resend email verification. The answer is the same whether or not the account exists, is already verified, or the email could be sent. After 5 requests for one address within an hour it is `429` with code `TOO_MANY_ATTEMPTS`, also for unknown accounts.
 
 **Request Body:**
 ```json

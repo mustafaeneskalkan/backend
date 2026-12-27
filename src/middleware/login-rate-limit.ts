@@ -1,21 +1,12 @@
 import type { Request, Response } from 'express';
-import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import { loadEnv } from '../utils/env.js';
-import logger from '../utils/logger.js';
 import { getKnownLoginDevice, hashLoginIdentifier } from '../utils/login-device.js';
+import { clientIp, positiveInt, tooManyAttempts } from '../utils/rate-limit.js';
 
 loadEnv();
 
-function positiveInt(name: string, fallback: number): number {
-  const value = Number(process.env[name]);
-  return Number.isInteger(value) && value > 0 ? value : fallback;
-}
-
 const windowMs = positiveInt('LOGIN_RATE_LIMIT_WINDOW_MINUTES', 15) * 60 * 1000;
-
-function clientIp(req: Request): string {
-  return ipKeyGenerator(req.ip ?? 'unknown');
-}
 
 function account(req: Request): string {
   return hashLoginIdentifier(req.body?.usernameOrEmail);
@@ -41,18 +32,7 @@ function createLimiter(
     // Only rejected credentials (401) use up attempts.
     skipSuccessfulRequests: true,
     requestWasSuccessful: (req: Request, res: Response) => res.statusCode !== 401,
-    handler: (req: Request, res: Response) => {
-      const resetTime = (req as Request & { rateLimit?: { resetTime?: Date } }).rateLimit?.resetTime;
-      const retryAfter = Math.max(1, Math.ceil(((resetTime?.getTime() ?? Date.now() + windowMs) - Date.now()) / 1000));
-
-      logger.warn('[LOGIN] Too many failed attempts', { requestId: req.requestId, scope, ip: req.ip });
-      res.set('Retry-After', String(retryAfter));
-      res.status(429).json({
-        error: 'Too many login attempts. Please try again later.',
-        code: 'TOO_MANY_ATTEMPTS',
-        retryAfter,
-      });
-    },
+    handler: tooManyAttempts(`login-${scope}`, 'Too many login attempts. Please try again later.', windowMs),
   });
 }
 
