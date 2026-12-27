@@ -6,12 +6,20 @@ import cookieParser from "cookie-parser";
 import initRouter from "./routes/init.js";
 import { requestIdMiddleware } from "./middleware/request-id.js";
 import { issueCsrfToken } from "./middleware/csrf.js";
+import { errorHandler } from "./middleware/error-handler.js";
 
 export function createApp(): express.Express {
   const app = express();
 
   const NODE_ENV = process.env.NODE_ENV || "development";
   const CORS_ORIGIN = process.env.CORS_ORIGIN || "http://localhost:3000";
+
+  // Behind a reverse proxy, req.ip is the proxy's address unless Express is told
+  // which proxies to trust. Login limits are counted per req.ip.
+  const TRUST_PROXY = process.env.TRUST_PROXY?.trim();
+  if (TRUST_PROXY) {
+    app.set("trust proxy", /^\d+$/.test(TRUST_PROXY) ? Number(TRUST_PROXY) : TRUST_PROXY);
+  }
 
   // Basic middleware
   app.use(requestIdMiddleware);
@@ -48,19 +56,7 @@ export function createApp(): express.Express {
   );
 
   // Global error handler
-  app.use(
-    (
-      err: any,
-      req: express.Request,
-      res: express.Response,
-      next: express.NextFunction,
-    ) => {
-      console.error(err);
-      res
-        .status(err?.status || 500)
-        .json({ error: err?.message || "Internal Server Error" });
-    },
-  );
+  app.use(errorHandler);
 
   return app;
 }

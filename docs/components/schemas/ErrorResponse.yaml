@@ -7,6 +7,9 @@ properties:
     type: string
   code:
     type: string
+  retryAfter:
+    type: integer
+    description: Seconds to wait. Sent with code TOO_MANY_ATTEMPTS.
   details:
     oneOf:
       - type: string

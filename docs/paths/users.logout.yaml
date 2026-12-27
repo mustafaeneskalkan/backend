@@ -1,12 +1,13 @@
 post:
   tags: [Users]
   summary: Logout
-  description: Invalidates the current session and clears auth cookies.
+  description: |
+    Ends the current session, if there still is one, and clears the auth cookies.
+    Needs no valid session, only the CSRF token.
   parameters:
     - $ref: ../openapi.yaml#/components/parameters/XRequestId
   security:
-    - AccessTokenCookie: []
-      CsrfCookie: []
+    - CsrfCookie: []
       CsrfHeader: []
   responses:
     '200':
@@ -18,8 +19,8 @@ post:
         application/json:
           schema:
             $ref: ../openapi.yaml#/components/schemas/MessageResponse
-    '401':
-      description: Unauthorized
+    '403':
+      description: Invalid CSRF token (code `CSRF_INVALID`)
       content:
         application/json:
           schema:

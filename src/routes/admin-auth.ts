@@ -2,6 +2,8 @@ import express, { Request, Response, NextFunction } from "express";
 import UserController from "../controllers/user.js";
 import { authenticateRefreshToken, requireEmailVerification, requireRole } from "../middleware/auth.js";
 import { requireCsrf } from "../middleware/csrf.js";
+import { requireStrings } from "../middleware/require-strings.js";
+import { loginRateLimit } from "../middleware/login-rate-limit.js";
 
 const router = express.Router();
 const { NODE_ENV } = process.env;
@@ -46,7 +48,13 @@ function requireCmsOrigin(req: Request, res: Response, next: NextFunction): void
   next();
 }
 
-router.post("/login", requireCmsOrigin, UserController.loginAdmin.bind(UserController));
+router.post(
+  "/login",
+  requireCmsOrigin,
+  requireStrings("usernameOrEmail", "password"),
+  loginRateLimit,
+  UserController.loginAdmin.bind(UserController),
+);
 
 // Same requirements as login, so an account that lost admin access cannot keep its session alive
 router.post(

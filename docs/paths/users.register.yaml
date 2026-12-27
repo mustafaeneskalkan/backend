@@ -1,7 +1,9 @@
 post:
   tags: [Users]
   summary: Register user
-  description: Creates a user, sends verification email, and issues a session (sets auth cookies).
+  description: |
+    Creates a user, sends verification email, and issues a session (sets auth cookies).
+    If the email can't be sent, the answer is still 201 and its message says so.
   parameters:
     - $ref: ../openapi.yaml#/components/parameters/XRequestId
   security:

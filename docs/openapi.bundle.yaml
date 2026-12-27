@@ -58,7 +58,9 @@ paths:
       tags:
         - Users
       summary: Register user
-      description: Creates a user, sends verification email, and issues a session (sets auth cookies).
+      description: |
+        Creates a user, sends verification email, and issues a session (sets auth cookies).
+        If the email can't be sent, the answer is still 201 and its message says so.
       parameters:
         - $ref: '#/components/parameters/XRequestId'
       security:
@@ -126,7 +128,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
-          description: Unauthorized
+          description: Wrong username, email or password (code `INVALID_CREDENTIALS`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Too many failed login attempts (code `TOO_MANY_ATTEMPTS`)
+          headers:
+            Retry-After:
+              description: Seconds until login is allowed again
+              schema:
+                type: integer
           content:
             application/json:
               schema:
@@ -243,6 +256,9 @@ paths:
       tags:
         - Users
       summary: Resend verification email
+      description: |
+        Sends a new verification email if the account exists and is not verified yet.
+        For anti-enumeration, the answer is the same in every case, also when the email can't be sent.
       parameters:
         - $ref: '#/components/parameters/XRequestId'
       security:
@@ -270,12 +286,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-        '404':
-          description: Not Found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
   /api/users/request-password-change:
     post:
       tags:
@@ -283,7 +293,7 @@ paths:
       summary: Request password reset
       description: |
         Triggers a password reset email if the account exists.
-        For anti-enumeration, a successful response does not confirm account existence.
+        For anti-enumeration, the answer is the same whether or not the account exists or the email can be sent.
       parameters:
         - $ref: '#/components/parameters/XRequestId'
       security:
@@ -349,12 +359,13 @@ paths:
       tags:
         - Users
       summary: Logout
-      description: Invalidates the current session and clears auth cookies.
+      description: |
+        Ends the current session, if there still is one, and clears the auth cookies.
+        Needs no valid session, only the CSRF token.
       parameters:
         - $ref: '#/components/parameters/XRequestId'
       security:
-        - AccessTokenCookie: []
-          CsrfCookie: []
+        - CsrfCookie: []
           CsrfHeader: []
       responses:
         '200':
@@ -366,8 +377,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/MessageResponse'
-        '401':
-          description: Unauthorized
+        '403':
+          description: Invalid CSRF token (code `CSRF_INVALID`)
           content:
             application/json:
               schema:
@@ -555,7 +566,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MessageResponse'
         '400':
-          description: Bad Request
+          description: Invalid input, or wrong current password (code `INVALID_CURRENT_PASSWORD`)
           content:
             application/json:
               schema:
@@ -595,14 +606,31 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/LoginResponse'
+        '400':
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
-          description: Unauthorized
+          description: Wrong username, email or password (code `INVALID_CREDENTIALS`)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Too many failed login attempts (code `TOO_MANY_ATTEMPTS`)
+          headers:
+            Retry-After:
+              description: Seconds until login is allowed again
+              schema:
+                type: integer
           content:
             application/json:
               schema:
@@ -770,6 +798,9 @@ components:
           type: string
         code:
           type: string
+        retryAfter:
+          type: integer
+          description: Seconds to wait. Sent with code TOO_MANY_ATTEMPTS.
         details:
           oneOf:
             - type: string
@@ -856,12 +887,16 @@ components:
         username:
           type: string
           minLength: 3
+          pattern: ^[a-zA-Z0-9_]+$
+          description: Letters, numbers and underscores only.
         email:
           type: string
           format: email
         password:
           type: string
           minLength: 8
+          pattern: (?=.*[a-z])(?=.*[A-Z])(?=.*\d)
+          description: At least one lowercase letter, one uppercase letter and one number.
     RegisterResponse:
       type: object
       required:
@@ -1011,6 +1046,8 @@ components:
         newPassword:
           type: string
           minLength: 8
+          pattern: (?=.*[a-z])(?=.*[A-Z])(?=.*\d)
+          description: At least one lowercase letter, one uppercase letter and one number.
     RequestPasswordChangeRequest:
       type: object
       required:
@@ -1030,6 +1067,8 @@ components:
         newPassword:
           type: string
           minLength: 8
+          pattern: (?=.*[a-z])(?=.*[A-Z])(?=.*\d)
+          description: At least one lowercase letter, one uppercase letter and one number.
     AdminSessionStatsResponse:
       type: object
       required:

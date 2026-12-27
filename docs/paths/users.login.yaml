@@ -30,7 +30,18 @@ post:
           schema:
             $ref: ../openapi.yaml#/components/schemas/ErrorResponse
     '401':
-      description: Unauthorized
+      description: Wrong username, email or password (code `INVALID_CREDENTIALS`)
+      content:
+        application/json:
+          schema:
+            $ref: ../openapi.yaml#/components/schemas/ErrorResponse
+    '429':
+      description: Too many failed login attempts (code `TOO_MANY_ATTEMPTS`)
+      headers:
+        Retry-After:
+          description: Seconds until login is allowed again
+          schema:
+            type: integer
       content:
         application/json:
           schema:

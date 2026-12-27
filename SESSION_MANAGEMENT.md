@@ -55,7 +55,8 @@ MAX_ACTIVE_SESSIONS_PER_USER=5
 # Optional: throttle session lastActivity DB writes
 SESSION_ACTIVITY_THROTTLE_SECONDS=300
 
-# Required for email links
+# Required for email links. The frontend must serve /verify-email, /verify-email-change
+# and /reset-password, each opened with ?token=...
 FRONTEND_URL="http://localhost:3000"
 
 # Optional: cookie config
@@ -104,6 +105,7 @@ Register a new user account.
     "id": "user_id",
     "username": "johndoe",
     "email": "john@example.com",
+    "role": "User",
     "emailVerified": false
   },
   "session": {
@@ -112,6 +114,8 @@ Register a new user account.
   }
 }
 ```
+
+If the verification email can't be sent, the account is still created and the response is still `201`, with a `message` that says so. The user can ask for another email with `/api/users/resend-verification`.
 
 #### POST `/api/users/login`
 Login with username/email and password.
@@ -144,6 +148,8 @@ Login with username/email and password.
 }
 ```
 
+A wrong username, email or password returns `401` with code `INVALID_CREDENTIALS`, without saying which one was wrong.
+
 #### POST `/api/users/refresh-token`
 Refresh access token using refresh token.
 
@@ -160,12 +166,14 @@ No request body is required. The server reads `refreshToken` + `sessionId` from 
 }
 ```
 
-### Session Management Routes (Require Authentication)
+### Session Management Routes
+
+All of these except `/logout` require authentication.
 
 #### POST `/api/users/logout`
 Logout from current session.
 
-Requires a valid `accessToken` cookie.
+Requires CSRF, but not a valid session: the auth cookies are cleared and the response is `200` even when the session has expired or was revoked.
 
 **Response:**
 ```json
@@ -279,7 +287,7 @@ Verify email address with token.
 ```
 
 #### POST `/api/users/resend-verification`
-Resend email verification.
+Resend email verification. The answer is the same whether or not the account exists, is already verified, or the email could be sent.
 
 **Request Body:**
 ```json
@@ -291,7 +299,7 @@ Resend email verification.
 **Response:**
 ```json
 {
-  "message": "Verification email sent successfully"
+  "message": "If an account with this email still needs verification, a new link has been sent."
 }
 ```
 
@@ -473,6 +481,9 @@ class AuthService {
 
 Common error codes returned by the authentication system:
 
+- `INVALID_CREDENTIALS`: Wrong username, email or password at login
+- `INVALID_CURRENT_PASSWORD`: Wrong current password when changing the password (`400`)
+- `INTERNAL_ERROR`: Unexpected server error, with details only in the server logs
 - `NO_TOKEN`: No access token provided
 - `TOKEN_INVALID`: Invalid or malformed token
 - `TOKEN_EXPIRED`: Access token has expired

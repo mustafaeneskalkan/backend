@@ -4,8 +4,12 @@ import Session from "../models/session.js";
 import sendMail from "../utils/nodemailer.js";
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
+import bcrypt from "bcryptjs";
 import crypto from "crypto";
+import logger from "../utils/logger.js";
 import { hashRefreshToken } from "../utils/token-hash.js";
+import { getPresentedSessions } from "../utils/presented-sessions.js";
+import { rememberLoginDevice } from "../utils/login-device.js";
 import {
   ACCESS_TOKEN_COOKIE_NAME,
   REFRESH_TOKEN_COOKIE_NAME,
@@ -16,7 +20,48 @@ import {
   clearAuthCookies,
 } from "../utils/cookies.js";
 
+/**
+ * Hash of a discarded random password, with the same cost as real ones. Login compares
+ * against it when no account matches, so that the answer takes as long as for a wrong
+ * password and its timing doesn't reveal which accounts exist.
+ */
+const UNKNOWN_ACCOUNT_HASH =
+  "$2b$12$GGk0we0767Tmi./5vocx5uBpwcYDa1avz.li/ni4Wfc0GqsAMHfz.";
+
 export class UserController {
+  private async findByCredentials(
+    usernameOrEmail: string,
+    password: string
+  ): Promise<IUser | null> {
+    const user = await User.findOne(
+      this.isEmail(usernameOrEmail)
+        ? { email: usernameOrEmail.toLowerCase() }
+        : { username: usernameOrEmail }
+    );
+
+    if (!user) {
+      await bcrypt.compare(password, UNKNOWN_ACCOUNT_HASH);
+      return null;
+    }
+    return (await user.comparePassword(password)) ? user : null;
+  }
+
+  /** The same answer for an unknown account and a wrong password. */
+  private rejectCredentials(res: Response): void {
+    res.status(401).json({
+      error: "Invalid credentials",
+      code: "INVALID_CREDENTIALS",
+    });
+  }
+
+  private logEmailFailure(req: Request, kind: string, user: IUser, error: unknown): void {
+    logger.error(`[EMAIL] Failed to send ${kind} email`, {
+      requestId: req.requestId,
+      userId: user._id,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+
   private getPasswordResetSecret(): string {
     const secret =
       process.env.JWT_PASSWORD_RESET_SECRET ||
@@ -371,19 +416,28 @@ export class UserController {
         password,
       });
 
-      // Generate and send verification email
-      const token = await this.createEmailVerificationToken(user);
-      await this.sendVerificationEmail(email, token);
+      // The account exists from here on, so a mail failure must not fail the request:
+      // trying again would only answer 409. The user can ask for another email instead.
+      let emailSent = true;
+      try {
+        const token = await this.createEmailVerificationToken(user);
+        await this.sendVerificationEmail(email, token);
+      } catch (error) {
+        emailSent = false;
+        this.logEmailFailure(req, "verification", user, error);
+      }
 
       const session = await this.issueSessionForUser(user, req, res);
 
       res.status(201).json({
-        message:
-          "User registered successfully. Please check your email for verification.",
+        message: emailSent
+          ? "User registered successfully. Please check your email for verification."
+          : "User registered successfully, but the verification email could not be sent. Please request another one.",
         user: {
           id: user._id,
           username: user.username,
           email: user.email,
+          role: user.role,
           emailVerified: user.emailVerification?.emailVerified || false,
         },
         session,
@@ -436,7 +490,11 @@ export class UserController {
       const user = req.user!;
       const isMatch = await user.comparePassword(currentPassword);
       if (!isMatch) {
-        res.status(401).json({ error: "Invalid current password" });
+        // Not 401: the session is valid, and clients react to 401 by renewing it
+        res.status(400).json({
+          error: "Invalid current password",
+          code: "INVALID_CURRENT_PASSWORD",
+        });
         return;
       }
 
@@ -465,7 +523,8 @@ export class UserController {
 
   /**
    * Request a password reset (public)
-   * Always responds 200 for valid-looking requests to avoid user enumeration.
+   * Responds 200 for every well-formed email, to avoid user enumeration. A failure that
+   * only an existing account can cause is logged, and the mail server is not waited for.
    */
   async requestPasswordReset(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
@@ -488,16 +547,22 @@ export class UserController {
 
       const user = await User.findOne({ email: email.toLowerCase() });
       if (user) {
-        const secret = this.getPasswordResetSecret();
-        const token = jwt.sign(
-          { userId: user._id, purpose: "password-reset" },
-          secret,
-          { expiresIn: "2h" }
-        );
+        const onFailure = (error: unknown) =>
+          this.logEmailFailure(req, "password reset", user, error);
+        try {
+          const secret = this.getPasswordResetSecret();
+          const token = jwt.sign(
+            { userId: user._id, purpose: "password-reset" },
+            secret,
+            { expiresIn: "2h" }
+          );
 
-        const expiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000);
-        await (user as any).setPasswordChangeToken(token, expiresAt);
-        await this.sendPasswordResetEmail(user.email, token);
+          const expiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000);
+          await (user as any).setPasswordChangeToken(token, expiresAt);
+          void this.sendPasswordResetEmail(user.email, token).catch(onFailure);
+        } catch (error) {
+          onFailure(error);
+        }
       }
 
       res.status(200).json({
@@ -1065,33 +1130,15 @@ Verifying your email ensures you can receive important account notifications and
         return;
       }
 
-      let user;
-
-      if (this.isEmail(usernameOrEmail)) {
-        // Login with email
-        user = await User.findOne({ email: usernameOrEmail.toLowerCase() });
-        if (!user) {
-          res.status(401).json({ error: "Invalid email or password" });
-          return;
-        }
-      } else {
-        // Login with username
-        user = await User.findOne({ username: usernameOrEmail });
-        if (!user) {
-          res.status(401).json({ error: "Invalid username or password" });
-          return;
-        }
-      }
-
-      // Check password
-      const isMatch = await user.comparePassword(password);
-      if (!isMatch) {
-        res.status(401).json({ error: "Invalid credentials" });
+      const user = await this.findByCredentials(usernameOrEmail, password);
+      if (!user) {
+        this.rejectCredentials(res);
         return;
       }
 
       // Create new session
       const session = await this.issueSessionForUser(user, req, res);
+      rememberLoginDevice(res, user);
 
       res.status(200).json({
         message: "Login successful",
@@ -1130,19 +1177,9 @@ Verifying your email ensures you can receive important account notifications and
         return;
       }
 
-      const query = this.isEmail(usernameOrEmail)
-        ? { email: usernameOrEmail.toLowerCase() }
-        : { username: usernameOrEmail };
-
-      const user = await User.findOne(query);
+      const user = await this.findByCredentials(usernameOrEmail, password);
       if (!user) {
-        res.status(401).json({ error: "Invalid credentials" });
-        return;
-      }
-
-      const isMatch = await user.comparePassword(password);
-      if (!isMatch) {
-        res.status(401).json({ error: "Invalid credentials" });
+        this.rejectCredentials(res);
         return;
       }
 
@@ -1166,6 +1203,7 @@ Verifying your email ensures you can receive important account notifications and
       }
 
       const session = await this.issueSessionForAdmin(user, req, res);
+      rememberLoginDevice(res, user);
 
       res.status(200).json({
         message: "Login successful",
@@ -1280,19 +1318,26 @@ Verifying your email ensures you can receive important account notifications and
   }
 
   /**
-   * User logout - invalidate specific session
+   * User logout. Always clears the cookies and answers 200, also when the session has
+   * expired or was revoked, so that a client can never get stuck signed in.
    * @param req Request
    * @param res Response
    * @param next NextFunction
    */
   async logout(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const user = req.user!;
-      const sessionId = req.sessionId!;
-
-      await Session.deleteOne({ userId: user._id, sessionId });
-
       clearAuthCookies(res);
+
+      try {
+        for (const { userId, sessionId } of getPresentedSessions(req)) {
+          await Session.deleteOne({ userId, sessionId });
+        }
+      } catch (error) {
+        logger.error("[LOGOUT] Failed to delete the session", {
+          requestId: req.requestId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
 
       res.status(200).json({
         message: "Logout successful",
@@ -1626,7 +1671,9 @@ Verifying your email ensures you can receive important account notifications and
   }
 
   /**
-   * Resend email verification
+   * Resend email verification.
+   * Gives the same answer whether the account exists, is already verified, or the mail
+   * fails, to avoid user enumeration.
    * @param req Request
    * @param res Response
    * @param next NextFunction
@@ -1654,26 +1701,20 @@ Verifying your email ensures you can receive important account notifications and
       }
 
       const user = await User.findOne({ email: email.toLowerCase() });
-      if (!user) {
-        res.status(404).json({
-          error: "User not found",
-        });
-        return;
+      if (user && !user.emailVerification?.emailVerified) {
+        const onFailure = (error: unknown) =>
+          this.logEmailFailure(req, "verification", user, error);
+        try {
+          const token = await this.createEmailVerificationToken(user);
+          void this.sendVerificationEmail(email, token).catch(onFailure);
+        } catch (error) {
+          onFailure(error);
+        }
       }
-
-      if (user.emailVerification?.emailVerified) {
-        res.status(400).json({
-          error: "Email is already verified",
-        });
-        return;
-      }
-
-      // Generate new verification token
-      const token = await this.createEmailVerificationToken(user);
-      await this.sendVerificationEmail(email, token);
 
       res.status(200).json({
-        message: "Verification email sent successfully",
+        message:
+          "If an account with this email still needs verification, a new link has been sent.",
       });
     } catch (error) {
       next(error);

@@ -2,6 +2,8 @@ import express from 'express';
 import UserController from '../controllers/user.js';
 import { authenticateToken, authenticateRefreshToken, requireEmailVerification } from '../middleware/auth.js';
 import { requireCsrf } from '../middleware/csrf.js';
+import { requireStrings } from '../middleware/require-strings.js';
+import { loginRateLimit } from '../middleware/login-rate-limit.js';
 
 const router = express.Router();
 
@@ -9,24 +11,26 @@ const router = express.Router();
 router.use(requireCsrf);
 
 // Public routes (no authentication required)
-router.post('/register', UserController.register.bind(UserController));
-router.post('/login', UserController.login.bind(UserController));
+router.post('/register', requireStrings('username', 'email', 'password'), UserController.register.bind(UserController));
+router.post('/login', requireStrings('usernameOrEmail', 'password'), loginRateLimit, UserController.login.bind(UserController));
 router.post('/refresh-token', authenticateRefreshToken, UserController.refreshToken.bind(UserController));
-router.post('/verify-email', UserController.verifyEmail.bind(UserController));
-router.post('/verify-email-change', UserController.verifyEmailChange.bind(UserController));
-router.post('/resend-verification', UserController.resendVerification.bind(UserController));
+router.post('/verify-email', requireStrings('token'), UserController.verifyEmail.bind(UserController));
+router.post('/verify-email-change', requireStrings('token'), UserController.verifyEmailChange.bind(UserController));
+router.post('/resend-verification', requireStrings('email'), UserController.resendVerification.bind(UserController));
+
+// No authentication: logout has to clear the cookies of an expired or revoked session too
+router.post('/logout', UserController.logout.bind(UserController));
 
 // Protected routes (authentication required)
-router.post('/logout', authenticateToken, UserController.logout.bind(UserController));
 router.post('/logout-all', authenticateToken, UserController.logoutAll.bind(UserController));
 router.get('/session', authenticateToken, UserController.getSession.bind(UserController));
 router.get('/sessions', authenticateToken, UserController.getSessions.bind(UserController));
 router.delete('/sessions/:sessionId', authenticateToken, UserController.terminateSession.bind(UserController));
 
-router.post('/change-email', authenticateToken, requireEmailVerification, UserController.changeEmail.bind(UserController));
-router.post('/change-password', authenticateToken, UserController.changePassword.bind(UserController));
-router.post('/request-password-change', UserController.requestPasswordReset.bind(UserController));
-router.post('/reset-password', UserController.resetPassword.bind(UserController));
+router.post('/change-email', authenticateToken, requireEmailVerification, requireStrings('newEmail'), UserController.changeEmail.bind(UserController));
+router.post('/change-password', authenticateToken, requireStrings('currentPassword', 'newPassword'), UserController.changePassword.bind(UserController));
+router.post('/request-password-change', requireStrings('email'), UserController.requestPasswordReset.bind(UserController));
+router.post('/reset-password', requireStrings('token', 'newPassword'), UserController.resetPassword.bind(UserController));
 
 
 export default router;

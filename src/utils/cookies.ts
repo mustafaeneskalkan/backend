@@ -6,6 +6,7 @@ export const CSRF_COOKIE_NAME = process.env.CSRF_COOKIE_NAME || 'XSRF-TOKEN';
 export const ACCESS_TOKEN_COOKIE_NAME = process.env.ACCESS_TOKEN_COOKIE_NAME || 'accessToken';
 export const REFRESH_TOKEN_COOKIE_NAME = process.env.REFRESH_TOKEN_COOKIE_NAME || 'refreshToken';
 export const SESSION_ID_COOKIE_NAME = process.env.SESSION_ID_COOKIE_NAME || 'sessionId';
+export const LOGIN_DEVICE_COOKIE_NAME = process.env.LOGIN_DEVICE_COOKIE_NAME || 'loginDevice';
 
 function getSameSite(): SameSite {
   const envDefault = (process.env.NODE_ENV || 'development') === 'production' ? 'strict' : 'lax';

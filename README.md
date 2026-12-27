@@ -123,7 +123,7 @@ backend/
   # CORS Configuration
   CORS_ORIGIN=http://localhost:3000
 
-  # Frontend base URL (used to build verify/reset links in emails)
+  # Frontend base URL for the links in emails (see "Frontend pages for email links")
   FRONTEND_URL=http://localhost:3000
 
   # CSRF Configuration
@@ -144,6 +144,16 @@ backend/
   # Optional: session tuning
   # MAX_ACTIVE_SESSIONS_PER_USER=5
   # SESSION_ACTIVITY_THROTTLE_SECONDS=300
+
+  # Optional: failed logins allowed in each window, per account + IP, per IP,
+  # and per account from any IP
+  # LOGIN_RATE_LIMIT_WINDOW_MINUTES=15
+  # LOGIN_RATE_LIMIT_MAX=10
+  # LOGIN_RATE_LIMIT_IP_MAX=100
+  # LOGIN_RATE_LIMIT_ACCOUNT_MAX=50
+
+  # Only when all traffic comes through proxies you control (see "Client IP addresses")
+  # TRUST_PROXY=1
 
   # Email (SMTP)
   SMTP_HOST=smtp.example.com
@@ -187,11 +197,21 @@ Auth is cookie-based: after login/register the server sets `accessToken` / `refr
 |--------|----------|-------------|---------------|
 | POST | `/api/users/register` | Register new user | No |
 | POST | `/api/users/login` | User login | No |
-| POST | `/api/users/logout` | Logout current session | Yes |
+| POST | `/api/users/logout` | Logout current session (clears the cookies even if the session has expired) | No |
 | POST | `/api/users/logout-all` | Logout all sessions | Yes |
 | POST | `/api/users/refresh-token` | Refresh access token | No |
 | POST | `/api/users/verify-email` | Verify email address | No |
 | POST | `/api/users/resend-verification` | Resend verification email | No |
+
+### Frontend pages for email links
+
+Links in emails open these pages under `FRONTEND_URL`. The frontend has to serve them, read `token` from the query string, and send it to the API:
+
+| Page | Sends the token to |
+|------|--------------------|
+| `/verify-email` | `POST /api/users/verify-email` with `{ token }` |
+| `/verify-email-change` | `POST /api/users/verify-email-change` with `{ token }` |
+| `/reset-password` | `POST /api/users/reset-password` with `{ token, newPassword }` |
 
 ### User Management Endpoints
 
@@ -275,6 +295,12 @@ const response = await fetch('/api/users/session', {
 - `npm run build` - Build TypeScript to JavaScript
 - `npm start` - Start production server
 - `npm test` - Run tests (Jest)
+
+Some tests use a temporary MongoDB that `npm test` starts itself. The first run downloads it. To use an installed MongoDB instead, set `MONGOMS_SYSTEM_BINARY` to the path of `mongod`.
+
+### Pull Request Checks
+
+GitHub Actions (`.github/workflows/ci.yml`) builds the project, runs the tests and validates the OpenAPI files on every pull request and every push to `main`. A separate check runs `npm audit` and fails on high or critical vulnerabilities. Both also run every Monday, so newly published vulnerabilities show up between changes.
 
 ### TypeScript Configuration
 
@@ -368,7 +394,22 @@ Sessions are stored in a dedicated collection:
 ### Request Security
 - **CSRF Protection**: Token-based CSRF protection for state-changing operations
 - **CORS Configuration**: Configurable origins with credentials support
-- **Rate Limiting**: Consider implementing for production use
+- **Login Rate Limiting**: Login returns `429` with code `TOO_MANY_ATTEMPTS`, a `retryAfter` value in seconds and a `Retry-After` header after too many failed logins within 15 minutes: 10 for one account from one IP address, 100 from one IP address, or 50 for one account from anywhere. User and admin login share the count, and successful logins don't use it up
+  - A browser that has logged in to the account before holds a signed `loginDevice` cookie and gets its own 10 attempts, so failed logins made elsewhere can't lock the owner out there. While an account is over its limit, new devices have to wait
+  - Counts are kept in memory, so they reset on restart and each server process has its own. With several instances, give `src/middleware/login-rate-limit.ts` a shared [`express-rate-limit` store](https://express-rate-limit.mintlify.app/reference/stores)
+- **Account Privacy**: Login gives the same answer for an unknown account and a wrong password (`401`, code `INVALID_CREDENTIALS`). `/resend-verification` and `/request-password-change` answer `200` for every well-formed email, so a mail failure only shows in the logs. Registration and email change still say when a username or email is taken
+- **Server Errors**: Unexpected errors return `500` with `Internal Server Error` and code `INTERNAL_ERROR`. The cause is only logged, under the response's `x-request-id`
+- **Input Types**: Body fields that must be text are rejected with `400` and code `INVALID_FIELD_TYPE` when they are anything else. Add `requireStrings(...)` to new routes that read text from the body
+
+### Client IP addresses
+Login limits and session records use the client's IP address. By default that is the address that connected to the API, so behind a proxy, or a frontend server that forwards requests, all clients share one address.
+
+`TRUST_PROXY` makes the API read the address from the `X-Forwarded-For` header instead. A client can send that header itself, so set `TRUST_PROXY` only when both of these are true:
+
+1. Clients can't reach the API directly, only through your proxies.
+2. The proxy that faces the internet overwrites `X-Forwarded-For` with the address that connected to it, or appends that address. Passing on the client's own header is not enough. This includes a frontend server, such as a CMS, that faces the internet and forwards requests to the API.
+
+Set it to the number of entries at the end of the header that your proxies write. For one internet-facing server that overwrites the header, that is `1`.
 
 ### Data Protection
 - **Sensitive Data Exclusion**: Passwords and tokens never logged
@@ -416,6 +457,10 @@ curl http://localhost:4000/health
 NODE_ENV=production
 LOG_LEVEL=warn
 CORS_ORIGIN=https://yourdomain.com
+COOKIE_SAME_SITE=strict
+COOKIE_SECURE=true
+# Only to share cookies across subdomains
+# COOKIE_DOMAIN=.yourdomain.com
 ```
 
 ### Docker Support
