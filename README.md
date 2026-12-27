@@ -137,6 +137,10 @@ backend/
   # Optional: admin auth hardening (only allow /api/admin/auth/* from this origin)
   # CMS_ORIGIN=https://cms.example.com
 
+  # Optional: path of the admin refresh/session cookies as the browser sees it
+  # (change it only if a proxy serves this API under another prefix)
+  # ADMIN_COOKIE_PATH=/api/admin/auth
+
   # Optional: session tuning
   # MAX_ACTIVE_SESSIONS_PER_USER=5
   # SESSION_ACTIVITY_THROTTLE_SECONDS=300
@@ -211,6 +215,7 @@ Auth is cookie-based: after login/register the server sets `accessToken` / `refr
 
 | Method | Endpoint | Description | Auth Required |
 |--------|----------|-------------|---------------|
+| POST | `/api/admin/auth/refresh-token` | Refresh admin access token | No |
 | GET | `/api/admin/sessions/stats` | Get session statistics | Admin |
 | POST | `/api/admin/sessions/cleanup` | Manual session cleanup | Admin |
 

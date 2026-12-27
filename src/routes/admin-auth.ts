@@ -1,5 +1,6 @@
 import express, { Request, Response, NextFunction } from "express";
 import UserController from "../controllers/user.js";
+import { authenticateRefreshToken, requireEmailVerification, requireRole } from "../middleware/auth.js";
 import { requireCsrf } from "../middleware/csrf.js";
 import { requireStrings } from "../middleware/require-strings.js";
 import { loginRateLimit } from "../middleware/login-rate-limit.js";
@@ -53,6 +54,16 @@ router.post(
   requireStrings("usernameOrEmail", "password"),
   loginRateLimit,
   UserController.loginAdmin.bind(UserController),
+);
+
+// Same requirements as login, so an account that lost admin access cannot keep its session alive
+router.post(
+  "/refresh-token",
+  requireCmsOrigin,
+  authenticateRefreshToken,
+  requireRole(["Admin"]),
+  requireEmailVerification,
+  (req, res, next) => UserController.refreshAdminToken(req, res, next),
 );
 
 export default router;

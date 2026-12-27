@@ -635,6 +635,43 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/admin/auth/refresh-token:
+    post:
+      tags:
+        - AdminAuth
+      summary: Refresh admin access token
+      description: |
+        Rotates the refresh token of an admin session (cookies are updated).
+        The account must still be a verified Admin, and the `CMS_ORIGIN` restriction of admin login applies.
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+      security:
+        - RefreshTokenCookie: []
+          SessionIdCookie: []
+          CsrfCookie: []
+          CsrfHeader: []
+      responses:
+        '200':
+          description: OK
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefreshTokenResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/admin/sessions/stats:
     get:
       tags:
