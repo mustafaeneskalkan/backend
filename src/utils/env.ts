@@ -30,8 +30,8 @@ export function loadEnv(): void {
 
   const envPath = resolveEnvPath();
   if (envPath) {
-    dotenv.config({ path: envPath });
+    dotenv.config({ path: envPath, quiet: true });
   } else {
-    dotenv.config();
+    dotenv.config({ quiet: true });
   }
 }

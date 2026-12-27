@@ -113,8 +113,8 @@ export class UserController {
       refreshTokenHash,
       expiresAt,
       isActive: true,
-      userAgent,
-      ipAddress,
+      ...(userAgent !== undefined && { userAgent }),
+      ...(ipAddress !== undefined && { ipAddress }),
       lastActivity: now,
     });
 
@@ -206,8 +206,8 @@ export class UserController {
       refreshTokenHash,
       expiresAt,
       isActive: true,
-      userAgent,
-      ipAddress,
+      ...(userAgent !== undefined && { userAgent }),
+      ...(ipAddress !== undefined && { ipAddress }),
       lastActivity: now,
     });
 

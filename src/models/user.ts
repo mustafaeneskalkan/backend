@@ -87,7 +87,7 @@ const UserSchema = new Schema<IUser>(
   {
     timestamps: { createdAt: true, updatedAt: true },
     toJSON: {
-      transform(doc, ret) {
+      transform(doc, ret: Partial<IUser>) {
         delete ret.password;
         return ret;
       },
@@ -96,25 +96,20 @@ const UserSchema = new Schema<IUser>(
 );
 
 // Hash password before save if modified
-UserSchema.pre<IUser>("save", async function (next) {
+UserSchema.pre<IUser>("save", async function () {
   // Handle password hashing
   if (this.isModified("password")) {
-    try {
-      const salt = await bcrypt.genSalt(12);
-      const hash = await bcrypt.hash(this.password, salt);
-      this.password = hash;
-      
-      // Update password change timestamp and invalidate sessions if not new user
-      if (!this.isNew) {
-        this.passwordChangedAt = new Date();
-        // Invalidate all sessions when password changes
-        await Session.deleteMany({ userId: this._id });
-      }
-    } catch (err) {
-      return next(err as any);
+    const salt = await bcrypt.genSalt(12);
+    const hash = await bcrypt.hash(this.password, salt);
+    this.password = hash;
+
+    // Update password change timestamp and invalidate sessions if not new user
+    if (!this.isNew) {
+      this.passwordChangedAt = new Date();
+      // Invalidate all sessions when password changes
+      await Session.deleteMany({ userId: this._id });
     }
   }
-  return next();
 });
 
 // Instance method to compare password

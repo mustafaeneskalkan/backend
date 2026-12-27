@@ -79,7 +79,7 @@ backend/
 ## Installation
 
 ### Prerequisites
-- Node.js (v16 or higher)
+- Node.js (v22.13 or higher)
 - MongoDB instance
 - SMTP server for email functionality
 
@@ -416,10 +416,10 @@ CORS_ORIGIN=https://yourdomain.com
 ### Docker Support
 Consider adding Dockerfile for containerized deployment:
 ```dockerfile
-FROM node:18-alpine
+FROM node:24-alpine
 WORKDIR /app
 COPY package*.json ./
-RUN npm ci --only=production
+RUN npm ci --omit=dev
 COPY dist ./dist
 EXPOSE 4000
 CMD ["node", "dist/index.js"]
