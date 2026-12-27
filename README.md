@@ -141,6 +141,16 @@ backend/
   # MAX_ACTIVE_SESSIONS_PER_USER=5
   # SESSION_ACTIVITY_THROTTLE_SECONDS=300
 
+  # Optional: failed logins allowed in each window, per account + IP, per IP,
+  # and per account from any IP
+  # LOGIN_RATE_LIMIT_WINDOW_MINUTES=15
+  # LOGIN_RATE_LIMIT_MAX=10
+  # LOGIN_RATE_LIMIT_IP_MAX=100
+  # LOGIN_RATE_LIMIT_ACCOUNT_MAX=50
+
+  # Only when all traffic comes through proxies you control (see "Client IP addresses")
+  # TRUST_PROXY=1
+
   # Email (SMTP)
   SMTP_HOST=smtp.example.com
   SMTP_PORT=587
@@ -363,7 +373,20 @@ Sessions are stored in a dedicated collection:
 ### Request Security
 - **CSRF Protection**: Token-based CSRF protection for state-changing operations
 - **CORS Configuration**: Configurable origins with credentials support
-- **Rate Limiting**: Consider implementing for production use
+- **Login Rate Limiting**: Login returns `429` with code `TOO_MANY_ATTEMPTS`, a `retryAfter` value in seconds and a `Retry-After` header after too many failed logins within 15 minutes: 10 for one account from one IP address, 100 from one IP address, or 50 for one account from anywhere. User and admin login share the count, and successful logins don't use it up
+  - A browser that has logged in to the account before holds a signed `loginDevice` cookie and gets its own 10 attempts, so failed logins made elsewhere can't lock the owner out there. While an account is over its limit, new devices have to wait
+  - Counts are kept in memory, so they reset on restart and each server process has its own. With several instances, give `src/middleware/login-rate-limit.ts` a shared [`express-rate-limit` store](https://express-rate-limit.mintlify.app/reference/stores)
+- **Input Types**: Body fields that must be text are rejected with `400` and code `INVALID_FIELD_TYPE` when they are anything else. Add `requireStrings(...)` to new routes that read text from the body
+
+### Client IP addresses
+Login limits and session records use the client's IP address. By default that is the address that connected to the API, so behind a proxy, or a frontend server that forwards requests, all clients share one address.
+
+`TRUST_PROXY` makes the API read the address from the `X-Forwarded-For` header instead. A client can send that header itself, so set `TRUST_PROXY` only when both of these are true:
+
+1. Clients can't reach the API directly, only through your proxies.
+2. The proxy that faces the internet overwrites `X-Forwarded-For` with the address that connected to it, or appends that address. Passing on the client's own header is not enough. This includes a frontend server, such as a CMS, that faces the internet and forwards requests to the API.
+
+Set it to the number of entries at the end of the header that your proxies write. For one internet-facing server that overwrites the header, that is `1`.
 
 ### Data Protection
 - **Sensitive Data Exclusion**: Passwords and tokens never logged

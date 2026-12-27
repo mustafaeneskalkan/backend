@@ -6,6 +6,7 @@ import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
 import crypto from "crypto";
 import { hashRefreshToken } from "../utils/token-hash.js";
+import { rememberLoginDevice } from "../utils/login-device.js";
 import {
   ACCESS_TOKEN_COOKIE_NAME,
   REFRESH_TOKEN_COOKIE_NAME,
@@ -1090,6 +1091,7 @@ Verifying your email ensures you can receive important account notifications and
 
       // Create new session
       const session = await this.issueSessionForUser(user, req, res);
+      rememberLoginDevice(res, user);
 
       res.status(200).json({
         message: "Login successful",
@@ -1164,6 +1166,7 @@ Verifying your email ensures you can receive important account notifications and
       }
 
       const session = await this.issueSessionForAdmin(user, req, res);
+      rememberLoginDevice(res, user);
 
       res.status(200).json({
         message: "Login successful",
