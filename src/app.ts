@@ -18,6 +18,12 @@ export function createApp(): express.Express {
   app.use(helmet());
   app.use(morgan("dev"));
   app.use(express.json());
+  // Express 5 leaves req.body undefined when no body is sent. Controllers
+  // destructure it, so keep the Express 4 default of an empty object.
+  app.use((req, res, next) => {
+    req.body ??= {};
+    next();
+  });
   // app.use(express.urlencoded({ extended: true }));
   app.use(cookieParser());
 
