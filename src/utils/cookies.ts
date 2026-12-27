@@ -53,11 +53,11 @@ const LEGACY_ADMIN_COOKIE_PATH = '/api/backend/api/admin/auth/login';
 
 /**
  * Path of the admin refresh and session cookies, as the browser sees it.
- * The default fits a CMS that proxies `/api/backend/*` to this server.
- * Set ADMIN_COOKIE_PATH=/api/admin/auth if the browser calls this server directly.
+ * Set ADMIN_COOKIE_PATH if a proxy serves this API under another prefix,
+ * e.g. /api/backend/api/admin/auth for a proxy at /api/backend.
  */
 export function getAdminCookiePath(): string {
-  return process.env.ADMIN_COOKIE_PATH?.trim() || '/api/backend/api/admin/auth';
+  return process.env.ADMIN_COOKIE_PATH?.trim() || '/api/admin/auth';
 }
 
 export function clearAuthCookies(res: Response): void {

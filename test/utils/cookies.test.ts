@@ -14,7 +14,7 @@ describe('cookies utils', () => {
 
     const at = (path: string) => expect.objectContaining({ path });
     expect(res.clearCookie).toHaveBeenCalledWith(ACCESS_TOKEN_COOKIE_NAME, at('/'));
-    for (const path of ['/api/users', '/api/backend/api/admin/auth', '/api/backend/api/admin/auth/login']) {
+    for (const path of ['/api/users', '/api/admin/auth', '/api/backend/api/admin/auth/login']) {
       expect(res.clearCookie).toHaveBeenCalledWith(REFRESH_TOKEN_COOKIE_NAME, at(path));
       expect(res.clearCookie).toHaveBeenCalledWith(SESSION_ID_COOKIE_NAME, at(path));
     }
@@ -25,7 +25,7 @@ describe('cookies utils', () => {
     const res = { clearCookie: jest.fn() } as unknown as Response;
 
     process.env.COOKIE_DOMAIN = '.example.com';
-    process.env.ADMIN_COOKIE_PATH = '/api/admin/auth';
+    process.env.ADMIN_COOKIE_PATH = '/api/backend/api/admin/auth';
     try {
       clearAuthCookies(res);
     } finally {
@@ -35,7 +35,7 @@ describe('cookies utils', () => {
 
     expect(res.clearCookie).toHaveBeenCalledWith(
       REFRESH_TOKEN_COOKIE_NAME,
-      expect.objectContaining({ domain: '.example.com', path: '/api/admin/auth' })
+      expect.objectContaining({ domain: '.example.com', path: '/api/backend/api/admin/auth' })
     );
   });
 });

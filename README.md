@@ -138,8 +138,8 @@ backend/
   # CMS_ORIGIN=https://cms.example.com
 
   # Optional: path of the admin refresh/session cookies as the browser sees it
-  # (default fits a CMS proxying /api/backend/*; use /api/admin/auth for direct calls)
-  # ADMIN_COOKIE_PATH=/api/backend/api/admin/auth
+  # (change it only if a proxy serves this API under another prefix)
+  # ADMIN_COOKIE_PATH=/api/admin/auth
 
   # Optional: session tuning
   # MAX_ACTIVE_SESSIONS_PER_USER=5

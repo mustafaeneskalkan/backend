@@ -98,7 +98,7 @@ describe('session authentication', () => {
       expect(res.status).toBe(200);
       const cookies = res.headers['set-cookie'] as unknown as string[];
       expect(cookies.find((c) => c.startsWith('accessToken='))).toContain('Path=/;');
-      expect(cookies.find((c) => c.startsWith('refreshToken='))).toContain('Path=/api/backend/api/admin/auth;');
+      expect(cookies.find((c) => c.startsWith('refreshToken='))).toContain('Path=/api/admin/auth;');
     });
 
     it('requires a verified admin', async () => {

@@ -26,7 +26,7 @@ Auth cookies are issued on login/register and then sent automatically:
 - `refreshToken` (path `/api/users`) – used for token refresh rotation
 - `sessionId` (path `/api/users`) – session identifier
 
-After an admin login, `refreshToken` and `sessionId` use the path in `ADMIN_COOKIE_PATH` instead. The default, `/api/backend/api/admin/auth`, fits a CMS that proxies `/api/backend/*` to this server. Set it to `/api/admin/auth` if the browser calls this server directly.
+After an admin login, `refreshToken` and `sessionId` use the path in `ADMIN_COOKIE_PATH` instead. The default is `/api/admin/auth`. Change it only if a proxy serves this API under another prefix, e.g. `/api/backend/api/admin/auth` for a proxy at `/api/backend`.
 
 ## Refresh token storage
 
