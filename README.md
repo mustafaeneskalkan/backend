@@ -271,6 +271,12 @@ const response = await fetch('/api/users/session', {
 - `npm start` - Start production server
 - `npm test` - Run tests (Jest)
 
+Some tests use a temporary MongoDB that `npm test` starts itself. The first run downloads it. To use an installed MongoDB instead, set `MONGOMS_SYSTEM_BINARY` to the path of `mongod`.
+
+### Pull Request Checks
+
+GitHub Actions (`.github/workflows/ci.yml`) builds the project, runs the tests and validates the OpenAPI files on every pull request and every push to `main`. A separate check runs `npm audit` and fails on high or critical vulnerabilities. Both also run every Monday, so newly published vulnerabilities show up between changes.
+
 ### TypeScript Configuration
 
 The project uses strict TypeScript configuration with:
